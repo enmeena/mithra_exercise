@@ -1033,8 +1033,6 @@
         // Resume audio on the very next tap anywhere on the page
         document.addEventListener('pointerdown', resumeAudio, { passive: true });
 
-        let audioCtx = null;
-
 function createAudioContext() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return null;
