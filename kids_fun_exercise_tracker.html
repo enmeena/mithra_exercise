@@ -1032,6 +1032,91 @@
 
         // Resume audio on the very next tap anywhere on the page
         document.addEventListener('pointerdown', resumeAudio, { passive: true });
+
+        let audioCtx = null;
+
+function createAudioContext() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  const ctx = new Ctx();
+  ctx.onstatechange = () => {
+    if (ctx.state === 'interrupted' && !document.hidden) {
+      unlockAudioIOS(true);
+    }
+  };
+  return ctx;
+}
+
+async function unlockAudioIOS(forceRecreate = false) {
+  if (typeof soundEnabled !== 'undefined' && !soundEnabled) return null;
+
+  if (forceRecreate && audioCtx) {
+    try { await audioCtx.close(); } catch (_) {}
+    audioCtx = null;
+  }
+
+  if (!audioCtx || audioCtx.state === 'closed') {
+    audioCtx = createAudioContext();
+  }
+  if (!audioCtx) return null;
+
+  if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+    try {
+      await audioCtx.resume();
+    } catch (_) {
+      try { await audioCtx.close(); } catch (_) {}
+      audioCtx = createAudioContext();
+      try { await audioCtx.resume(); } catch (_) {}
+    }
+  }
+
+  // Play a 1-frame silent buffer inside the tap handler to unstick iOS WebKit
+  try {
+    const buffer = audioCtx.createBuffer(1, 1, audioCtx.sampleRate || 22050);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(audioCtx.destination);
+    src.start(0);
+  } catch (_) {}
+
+  return audioCtx;
+}
+
+// iOS Safari/Chrome responds best to touchstart/touchend + pageshow
+['touchstart', 'touchend', 'pointerdown'].forEach((evt) => {
+  document.addEventListener(evt, () => { unlockAudioIOS(false); }, { passive: true });
+});
+
+window.addEventListener('pageshow', () => {
+  unlockAudioIOS(true);
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    unlockAudioIOS(true);
+  }
+});
+
+async function playTone(freq = 520, duration = 0.12) {
+  if (typeof soundEnabled !== 'undefined' && !soundEnabled) return;
+  let ctx = await unlockAudioIOS(false);
+  if (!ctx || ctx.state !== 'running') {
+    ctx = await unlockAudioIOS(true);
+  }
+  if (!ctx || ctx.state !== 'running') return;
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, ctx.currentTime);
+  gain.gain.setValueAtTime(0.15, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + duration);
+}
     </script>
 </body>
 </html>
