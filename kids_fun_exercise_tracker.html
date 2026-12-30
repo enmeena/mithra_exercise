@@ -1018,6 +1018,20 @@
         initStates();
         buildStarsAndDots();
         renderDashboard();
+
+        function resumeAudio() {
+            if (typeof audioCtx !== 'undefined' && audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+        }
+
+        // Resume audio whenever you switch back to Chrome
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) resumeAudio();
+        });
+
+        // Resume audio on the very next tap anywhere on the page
+        document.addEventListener('pointerdown', resumeAudio, { passive: true });
     </script>
 </body>
 </html>
